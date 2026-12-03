@@ -5,6 +5,7 @@ import {
     assertStringIncludes,
     assertThrows,
 } from "@std/assert";
+import fs from "node:fs";
 import { getLicense } from "./licenses.ts";
 import { librejsPlugin } from "./plugin.ts";
 import { generateWeblabelsHtml } from "./weblabels.ts";
@@ -416,6 +417,14 @@ Deno.test("generateWeblabelsHtml produces a complete standalone document", () =>
 
 Deno.test("real vite build emits LibreJS-compliant output", async () => {
     const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
+    // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
+    // only grants /proc access with --allow-all, so answer that single probe
+    // with "not WSL" instead of widening the test permissions.
+    const wslProbe = "/proc/sys/fs/binfmt_misc/WSLInterop";
+    const existsSync = fs.existsSync;
+    fs.existsSync =
+        ((path: Parameters<typeof existsSync>[0]) =>
+            path === wslProbe ? false : existsSync(path)) as typeof existsSync;
     try {
         await Deno.writeTextFile(
             `${root}/index.html`,
@@ -467,6 +476,7 @@ Deno.test("real vite build emits LibreJS-compliant output", async () => {
         assertStringIncludes(html, 'rel="jslicense"');
         assertStringIncludes(html, 'href="about/javascript.html"');
     } finally {
+        fs.existsSync = existsSync;
         await Deno.remove(root, { recursive: true });
     }
 });
