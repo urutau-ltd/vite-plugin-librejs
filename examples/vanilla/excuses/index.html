@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="A machine that produces excuses for leaving a party early."
+        />
+        <title>Excuses for leaving early</title>
+        <link rel="stylesheet" href="/src/styles.css" />
+    </head>
+    <body>
+        <main class="page">
+            <nav class="back">
+                <a href="../">← Back to the scanner</a>
+            </nav>
+
+            <header>
+                <p class="kicker">A public service</p>
+                <h1>Excuses for leaving early</h1>
+                <p class="standfirst">
+                    You don't owe anyone an explanation. But if you want one,
+                    here are some lines that have never worked.
+                </p>
+            </header>
+
+            <section class="scanner" aria-labelledby="excuse-title">
+                <h2 id="excuse-title">The excuse machine</h2>
+                <p>
+                    Press the button. The machine will produce an excuse. It has
+                    no idea what you're escaping from.
+                </p>
+                <p
+                    id="excuse"
+                    class="result"
+                    role="status"
+                    aria-live="polite"
+                >
+                    Press the button. We'll think of something.
+                </p>
+                <button id="excuse-button" type="button">Another excuse</button>
+                <p id="excuse-tally" class="tally"></p>
+            </section>
+
+            <h2>Terms of use</h2>
+            <p>
+                One excuse per party. No refunds. If someone asks a follow-up
+                question, nod and keep walking.
+            </p>
+
+            <footer>
+                <p>
+                    The excuse machine is MIT-licensed. Steal it for your own
+                    party. The rest of the site is AGPL.
+                </p>
+                <p>Same Vite build as the scanner. Nothing here tracks you.</p>
+            </footer>
+        </main>
+        <script type="module" src="/src/excuses.ts"></script>
+    </body>
+</html>

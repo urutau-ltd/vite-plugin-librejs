@@ -1,0 +1,6 @@
+# Vite build output
+dist/
+
+# npm + other dependencies
+node_modules/
+vendor/

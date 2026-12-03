@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="A scanner for happy music with no soul."
+        />
+        <title>Happy music is depressing</title>
+        <link rel="stylesheet" href="/src/styles.css" />
+    </head>
+    <body>
+        <main class="page">
+            <header>
+                <p class="kicker">A small website with a large opinion</p>
+                <h1>Happy music is depressing</h1>
+                <p class="standfirst">
+                    Not all of it. The kind that sounds like a conference room
+                    with a smoke machine. The kind that wants you to have a good
+                    time before it has given you a reason.
+                </p>
+            </header>
+
+            <p>
+                I don't hate fun. I hate being told to have it by a chorus that
+                sounds like it was built by a committee. Give me a song that
+                knows how it feels. Sad, angry, tired, anything with a pulse. A
+                sad song can pick me up. A party song can make me feel like I'm
+                stuck at someone else's birthday.
+            </p>
+
+            <p>
+                So I made a scanner. Type in a song and it will check for
+                spirituality. It is not a kind scanner. It is barely a scanner.
+            </p>
+
+            <section class="scanner" aria-labelledby="scanner-title">
+                <h2 id="scanner-title">The spirituality scanner</h2>
+                <form id="scan-form">
+                    <label for="song">Song title</label>
+                    <div class="row">
+                        <input
+                            id="song"
+                            name="song"
+                            type="text"
+                            autocomplete="off"
+                            placeholder="the one with the drop"
+                        />
+                        <button type="submit">Scan</button>
+                    </div>
+                </form>
+                <p
+                    id="verdict"
+                    class="result"
+                    role="status"
+                    aria-live="polite"
+                >
+                    Waiting for a suspect.
+                </p>
+                <p id="tally" class="tally"></p>
+            </section>
+
+            <p>
+                Need a way out of a party? <a href="excuses/">The excuse
+                    machine is over here.</a>
+            </p>
+
+            <h2>How it works</h2>
+            <p>
+                It doesn't, really. It looks for a few words: <em>sad</em>,
+                <em>minor</em>, <em>rain</em>, <em>lonely</em>, <em>blue</em>.
+                Those get a pass. Everything else gets a low score and a rude
+                note. The numbers are made up. The attitude is sincere.
+            </p>
+
+            <h2>House rules</h2>
+            <ul>
+                <li>
+                    No song is too sad. Plenty are too pleased with themselves.
+                </li>
+                <li>
+                    A minor chord is not a personality. It is, however, a good
+                    start.
+                </li>
+                <li>If the chorus sounds like a spreadsheet, I'm leaving.</li>
+            </ul>
+
+            <footer>
+                <p>Built with Vite. Nothing here tracks you.</p>
+                <p>The bad jokes are mine.</p>
+            </footer>
+        </main>
+        <script type="module" src="/src/main.ts"></script>
+    </body>
+</html>

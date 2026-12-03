@@ -639,6 +639,11 @@ in `examples/fresh`. Fresh builds with Vite through `@fresh/plugin-vite`, so the
 plugin slots in next to it in `vite.config.ts`. Fresh is MIT-licensed; the
 example's README explains what carries over and what does not.
 
+A framework-free counterpart lives in `examples/vanilla`. It is a two-page joke
+site about happy music, built with Vite and a couple of TypeScript modules. The
+plugin handles the separate chunks; the nested page gets a relative web labels
+link, and the excuse chunk carries its own MIT license.
+
 ## Testing and Release Notes
 
 This repository now has tests for:
@@ -654,7 +659,7 @@ This repository now has tests for:
 - a real end-to-end `vite build` that verifies the emitted chunks, the labels
   page, and the injected link in actual build output
 
-The package metadata is set for `1.0.3`, and the repo includes Deno tasks for:
+The package metadata is set for `1.0.5`, and the repo includes Deno tasks for:
 
 - `deno task check`
 - `deno task fmt`
