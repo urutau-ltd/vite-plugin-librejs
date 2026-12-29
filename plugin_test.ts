@@ -276,6 +276,96 @@ Deno.test("transformIndexHtml returns a complete body link descriptor", () => {
     ]);
 });
 
+Deno.test("transformIndexHtml resolves links across nested output paths", () => {
+    const cases: ReadonlyArray<
+        readonly [pagePath: string, weblabelsPath: string, expected: string]
+    > = [
+        ["index.html", "about/javascript.html", "about/javascript.html"],
+        [
+            "nested/index.html",
+            "about/javascript.html",
+            "../about/javascript.html",
+        ],
+        [
+            "a/b/index.html",
+            "legal/about/javascript.html",
+            "../../legal/about/javascript.html",
+        ],
+        ["about/index.html", "about/javascript.html", "javascript.html"],
+        ["deep/index.html", "javascript.html", "../javascript.html"],
+    ];
+
+    for (const [pagePath, weblabelsPath, expected] of cases) {
+        const plugin = librejsPlugin({ license: "MIT", weblabelsPath });
+        const transformIndexHtml = asHook(
+            plugin.transformIndexHtml,
+        ) as unknown as TransformIndexHtmlHook;
+        const tags = transformIndexHtml.call(
+            {},
+            "<html></html>",
+            { path: pagePath, filename: `/virtual/dist/${pagePath}` },
+        );
+        assertEquals(
+            tags[0]?.attrs?.href,
+            expected,
+            `${pagePath} -> ${weblabelsPath}`,
+        );
+    }
+});
+
+Deno.test("generateBundle resolves weblabel script links for nested pages", () => {
+    const cases: ReadonlyArray<
+        readonly [
+            weblabelsPath: string,
+            fileName: string,
+            expected: string,
+        ]
+    > = [
+        ["about/javascript.html", "assets/app.js", "../assets/app.js"],
+        ["javascript.html", "assets/app.js", "assets/app.js"],
+        [
+            "legal/info/javascript.html",
+            "assets/app.js",
+            "../../assets/app.js",
+        ],
+        ["about/javascript.html", "about/app.js", "app.js"],
+        ["assets/javascript.html", "assets/app.js", "app.js"],
+    ];
+
+    for (const [weblabelsPath, fileName, expected] of cases) {
+        const plugin = librejsPlugin({ license: "MIT", weblabelsPath });
+        const emitted: Array<{ fileName: string; source: string }> = [];
+        const generateBundle = asHook(
+            plugin.generateBundle,
+        ) as unknown as GenerateBundleHook;
+        generateBundle.call(
+            {
+                emitFile(file: { fileName: string; source: string }): string {
+                    emitted.push(file);
+                    return file.fileName;
+                },
+            },
+            {},
+            {
+                [fileName]: {
+                    type: "chunk",
+                    name: "app",
+                    code: "x();",
+                },
+            },
+            true,
+        );
+
+        const html = emitted[0]?.source ?? "";
+        const scriptHref = /<td><a href="([^"]*)">/.exec(html)?.[1];
+        assertEquals(
+            scriptHref,
+            expected,
+            `${weblabelsPath} -> ${fileName}`,
+        );
+    }
+});
+
 Deno.test("chunk overrides keyed by final fileName win over chunk.name", () => {
     const plugin = librejsPlugin({
         license: "MIT",
