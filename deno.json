@@ -16,7 +16,7 @@
     },
     "publish": {
         "exclude": [
-            "plugin_test.ts",
+            "*_test.ts",
             "examples"
         ]
     },
