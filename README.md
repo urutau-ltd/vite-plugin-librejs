@@ -10,8 +10,8 @@ This README is the documentation.
 ## What does it do?
 
 GNU LibreJS blocks JavaScript that does not carry a recognised free-software
-license notice. This plugin automates all three compliance methods LibreJS
-supports, applied automatically during `vite build`.
+license notice. This plugin automates the three pieces of metadata LibreJS uses
+to recognise free JavaScript, applied automatically during `vite build`.
 
 In practice, this plugin does three things:
 
@@ -99,10 +99,14 @@ checks:
 // @license-end
 ```
 
-The hook runs **after** `esbuild`/`terser` minification, so the comment survives
+The hook runs **after** Vite/Rolldown minification, so the comment survives
 without being stripped, something heretical for the JS devs, which makes it even
 cooler. The `@source` line is injected automatically when `sourceBase` is set,
-satisfying the copyleft requirement to provide access to source code.
+and the same source URL is written into the Web Labels table's Source column,
+which is where LibreJS's Web Labels checker reads corresponding-source links.
+Prepending the comment header also shifts source map mappings so
+`sourcemap:
+true` builds stay line-accurate.
 
 This currently applies to emitted `.js`, `.mjs` and `.cjs` chunks.
 
@@ -235,21 +239,23 @@ If not, plugin creation throws immediately and the build fails early.
 
 Custom LibreJS magnet URI for the default license.
 
-Use this when your chosen SPDX identifier is not in the built-in map:
+Use this when your chosen SPDX identifier is not in the built-in map but is
+present in GNU LibreJS's own license definitions, for example `Zlib`:
 
 ```ts
 librejsPlugin({
-    license: "EUPL-1.2",
+    license: "Zlib",
     magnet:
-        "magnet:?xt=urn:btih:e4ae48d8b484fce88a6cf1d33d4a4bfcbc1fdcf1&dn=eupl-1.2.txt",
+        "magnet:?xt=urn:btih:922bd98043fa3daf4f9417e3e8fec8406b1961a3&dn=zlib.txt",
 });
 ```
 
 LibreJS identifies inline licenses by the SHA-1 info-hash embedded in the magnet
 URI, not by the human-readable SPDX string, and it validates the magnet by exact
-equality against its own `common/license_definitions.json`. For Web Labels rows,
-LibreJS matches the license link text or canonical URL; the built-in table uses
-LibreJS's canonical URLs.
+equality against its own `common/license_definitions.json`. A license missing
+from LibreJS's database will still be rejected by LibreJS until upstream adds
+it. For Web Labels rows, LibreJS matches the license link text or canonical URL;
+the built-in table uses LibreJS's canonical URLs.
 
 ### `sourceBase`
 
@@ -317,6 +323,11 @@ Default:
 ```ts
 weblabels: true;
 ```
+
+This only controls emitting the generated page. The injected `rel="jslicense"`
+link is controlled separately by `injectLicenseLink`; if you set
+`weblabels: false`, either disable the link too or host your own labels page at
+`weblabelsPath`.
 
 ### `injectLicenseLink`
 
@@ -397,8 +408,9 @@ librejsPlugin({
 When both are present, exact `fileName` matches win over `chunk.name` matches.
 
 If a chunk declares a license that is not in the built-in map, that chunk must
-also define a matching `magnet`. The plugin now fails fast instead of silently
-reusing the global magnet, because silent wrong metadata is garbage.
+also define a matching `magnet`. The plugin fails during bundle generation
+instead of silently reusing the global magnet, because silent wrong metadata is
+garbage. Global license/magnet errors throw earlier, at plugin creation.
 
 ## How Chunk Resolution Works
 
@@ -470,7 +482,9 @@ Deprecated bare identifiers are also accepted for compatibility with older
 - `LGPL-3.0`
 
 Canonical magnet links and license URLs match GNU LibreJS's
-`common/license_definitions.json`.
+`common/license_definitions.json`. The table's human-readable labels are
+friendly local names; Web Labels rows remain recognised by LibreJS through their
+canonical URLs.
 
 If you need a license that is not listed here, supply a custom `magnet`. Note
 that GNU LibreJS only accepts inline tags whose magnet exactly matches an entry
@@ -654,17 +668,19 @@ link, and the excuse chunk carries its own MIT license.
 This repository has tests for:
 
 - GNU LibreJS compatibility of every built-in license's magnet and weblabels
-  data, mirroring LibreJS's own inline-tag and Web Labels lookup rules
-- inline comment injection for `.js`, `.mjs`, and `.cjs` chunks
+  data, mirroring LibreJS 7.21.1 (commit `3153d1d`) inline-tag and Web Labels
+  lookup rules using a maintained subset of its license definitions
+- inline comment injection for `.js`, `.mjs`, and `.cjs` chunks, including
+  source map offset adjustments
 - chunk-name and final-fileName overrides, including custom magnets and sources
-- unsupported license failures, both global and per-chunk
+- unsupported or malformed license/magnet failures, both global and per-chunk
 - relative web labels links and relative HTML link injection across nested paths
 - option toggles (`inlineComments`, `weblabels`, `injectLicenseLink`)
-- HTML escaping and empty source cells in the standalone `generateWeblabelsHtml`
-  API
+- HTML escaping (including `licensePageTitle`) and empty source cells
 - prototype-safe license and chunk override lookups
 - real end-to-end `vite build` scenarios covering multiple chunks, nested pages,
-  custom labels paths, chunk overrides, and the injected license link
+  custom labels paths, chunk overrides, sourcemaps, and the injected license
+  link
 
 The repo includes Deno tasks for:
 
