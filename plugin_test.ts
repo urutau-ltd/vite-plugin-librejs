@@ -41,6 +41,20 @@ const asHook = <T>(hook: T | { handler: T } | undefined): T => {
     throw new Error("Expected plugin hook to be defined.");
 };
 
+// is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno only
+// grants /proc access with --allow-all, so answer that single probe with
+// "not WSL" instead of widening the test permissions.
+const disableWslProbe = (): () => void => {
+    const wslProbe = "/proc/sys/fs/binfmt_misc/WSLInterop";
+    const existsSync = fs.existsSync;
+    fs.existsSync =
+        ((path: Parameters<typeof existsSync>[0]) =>
+            path === wslProbe ? false : existsSync(path)) as typeof existsSync;
+    return () => {
+        fs.existsSync = existsSync;
+    };
+};
+
 // Helper: run generateBundle and return mutated chunk codes.
 const runGenerateBundle = (
     plugin: ReturnType<typeof librejsPlugin>,
@@ -846,6 +860,37 @@ Deno.test("injectLicenseLink: false skips link injection", () => {
     assertEquals(tags.length, 0);
 });
 
+Deno.test("weblabels: false leaves injected link controlled by injectLicenseLink", () => {
+    const plugin = librejsPlugin({ license: "MIT", weblabels: false });
+    const transformIndexHtml = asHook(
+        plugin.transformIndexHtml,
+    ) as unknown as TransformIndexHtmlHook;
+    const tags = transformIndexHtml.call(
+        {},
+        "<html></html>",
+        { path: "index.html", filename: "/virtual/dist/index.html" },
+    );
+    assertEquals(tags.length, 1);
+    assertEquals(tags[0]?.attrs?.href, "about/javascript.html");
+
+    const bothDisabled = librejsPlugin({
+        license: "MIT",
+        weblabels: false,
+        injectLicenseLink: false,
+    });
+    const disabledHook = asHook(
+        bothDisabled.transformIndexHtml,
+    ) as unknown as TransformIndexHtmlHook;
+    assertEquals(
+        disabledHook.call(
+            {},
+            "<html></html>",
+            { path: "index.html", filename: "/virtual/dist/index.html" },
+        ).length,
+        0,
+    );
+});
+
 Deno.test("weblabels: false emits no labels page but still injects comments", () => {
     const plugin = librejsPlugin({ license: "MIT", weblabels: false });
     let emitted = false;
@@ -1168,14 +1213,7 @@ Deno.test("generateBundle skips weblabels when the bundle has no JS chunks", () 
 
 Deno.test("real vite build handles nested pages, overrides and custom labels path", async () => {
     const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
-    // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
-    // only grants /proc access with --allow-all, so answer that single probe
-    // with "not WSL" instead of widening the test permissions.
-    const wslProbe = "/proc/sys/fs/binfmt_misc/WSLInterop";
-    const existsSync = fs.existsSync;
-    fs.existsSync =
-        ((path: Parameters<typeof existsSync>[0]) =>
-            path === wslProbe ? false : existsSync(path)) as typeof existsSync;
+    const restoreWslProbe = disableWslProbe();
     try {
         await Deno.writeTextFile(
             `${root}/index.html`,
@@ -1254,6 +1292,16 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
             const code = await Deno.readTextFile(`${dist}/assets/${name}`);
             assertStringIncludes(code, "// @license ");
             assertStringIncludes(code, "// @license-end");
+            if (name !== heavyFile) {
+                assertStringIncludes(
+                    code,
+                    "&dn=agpl-3.0.txt AGPL-3.0-or-later",
+                );
+                assertStringIncludes(
+                    code,
+                    "// @source https://example.com/src/",
+                );
+            }
         }
 
         const labels = await Deno.readTextFile(
@@ -1294,21 +1342,14 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
         assertStringIncludes(nestedHtml, 'rel="jslicense"');
         assertStringIncludes(nestedHtml, ">Licenses &lt;&amp;&gt;</a>");
     } finally {
-        fs.existsSync = existsSync;
+        restoreWslProbe();
         await Deno.remove(root, { recursive: true });
     }
 });
 
 Deno.test("real vite build emits LibreJS-compliant output", async () => {
     const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
-    // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
-    // only grants /proc access with --allow-all, so answer that single probe
-    // with "not WSL" instead of widening the test permissions.
-    const wslProbe = "/proc/sys/fs/binfmt_misc/WSLInterop";
-    const existsSync = fs.existsSync;
-    fs.existsSync =
-        ((path: Parameters<typeof existsSync>[0]) =>
-            path === wslProbe ? false : existsSync(path)) as typeof existsSync;
+    const restoreWslProbe = disableWslProbe();
     try {
         await Deno.writeTextFile(
             `${root}/index.html`,
@@ -1369,7 +1410,7 @@ Deno.test("real vite build emits LibreJS-compliant output", async () => {
         assertStringIncludes(html, 'rel="jslicense"');
         assertStringIncludes(html, 'href="about/javascript.html"');
     } finally {
-        fs.existsSync = existsSync;
+        restoreWslProbe();
         await Deno.remove(root, { recursive: true });
     }
 });
