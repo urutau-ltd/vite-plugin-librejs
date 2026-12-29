@@ -162,6 +162,175 @@ Deno.test("unsupported per-chunk licenses require an explicit magnet", () => {
     );
 });
 
+Deno.test("per-chunk unknown license with explicit magnet is accepted", () => {
+    const magnet =
+        "magnet:?xt=urn:btih:e4ae48d8b484fce88a6cf1d33d4a4bfcbc1fdcf1&dn=eupl-1.2.txt";
+    const plugin = librejsPlugin({
+        license: "MIT",
+        chunks: {
+            app: { license: "EUPL-1.2", magnet },
+        },
+    });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    const code = bundle["assets/app.js"].code ?? "";
+    assertStringIncludes(code, `// @license ${magnet} EUPL-1.2`);
+    const labels = emitted[0]?.source ?? "";
+    assertStringIncludes(
+        labels,
+        `href="${magnet.replaceAll("&", "&amp;")}"`,
+    );
+    assertStringIncludes(labels, ">EUPL-1.2</a>");
+});
+
+Deno.test("per-chunk known license uses built-in magnet and weblabels data", () => {
+    const plugin = librejsPlugin({
+        license: "AGPL-3.0-or-later",
+        chunks: {
+            vendor: { license: "MIT" },
+        },
+    });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/vendor-123.js": {
+            type: "chunk",
+            name: "vendor",
+            code: "x();",
+        },
+        "assets/app.js": { type: "chunk", name: "app", code: "y();" },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    const vendorCode = bundle["assets/vendor-123.js"].code ?? "";
+    const appCode = bundle["assets/app.js"].code ?? "";
+    assertStringIncludes(
+        vendorCode,
+        "magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&dn=expat.txt MIT",
+    );
+    assertStringIncludes(
+        appCode,
+        "magnet:?xt=urn:btih:0b31508aeb0634b347b8270c7bee4d411b5d4109&dn=agpl-3.0.txt AGPL-3.0-or-later",
+    );
+    const labels = emitted[0]?.source ?? "";
+    assertStringIncludes(
+        labels,
+        'href="http://www.jclark.com/xml/copying.txt"',
+    );
+    assertStringIncludes(labels, ">Expat (MIT) License</a>");
+    assertStringIncludes(
+        labels,
+        'href="http://www.gnu.org/licenses/agpl-3.0.html"',
+    );
+});
+
+Deno.test("per-chunk source override alone preserves global license", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        chunks: {
+            app: { source: "https://example.com/src/app.ts" },
+        },
+    });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    const code = bundle["assets/app.js"].code ?? "";
+    assertStringIncludes(code, "&dn=expat.txt MIT");
+    assertStringIncludes(code, "// @source https://example.com/src/app.ts");
+    assertStringIncludes(
+        emitted[0]?.source ?? "",
+        'href="https://example.com/src/app.ts"',
+    );
+});
+
+Deno.test("unsupported per-chunk license throws when only weblabels are enabled", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        inlineComments: false,
+        chunks: {
+            app: { license: "EUPL-1.2" },
+        },
+    });
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    assertThrows(
+        () =>
+            generateBundle.call(
+                { emitFile: () => "" },
+                {},
+                {
+                    "assets/app.js": {
+                        type: "chunk",
+                        name: "app",
+                        code: "console.log('app');",
+                    },
+                },
+                true,
+            ),
+        Error,
+        'Chunk "assets/app.js" declares unsupported license "EUPL-1.2"',
+    );
+});
+
 Deno.test("generateBundle emits sorted relative script links for weblabels", () => {
     const plugin = librejsPlugin({
         license: "AGPL-3.0-or-later",
