@@ -170,19 +170,19 @@ const relativePath = (fromFile: string, toFile: string): string => {
     return `${upwardPath}${toParts.join("/")}` || ".";
 };
 
+const getOwnChunkOverride = (
+    chunkOverrides: Readonly<Record<string, ChunkLicense>>,
+    key: string,
+): ChunkLicense | undefined =>
+    Object.hasOwn(chunkOverrides, key) ? chunkOverrides[key] : undefined;
+
 const getChunkOverride = (
     chunkOverrides: Readonly<Record<string, ChunkLicense>>,
     fileName: string,
     chunkName: string,
-): ChunkLicense | undefined => {
-    if (Object.hasOwn(chunkOverrides, fileName)) {
-        return chunkOverrides[fileName];
-    }
-    if (Object.hasOwn(chunkOverrides, chunkName)) {
-        return chunkOverrides[chunkName];
-    }
-    return undefined;
-};
+): ChunkLicense | undefined =>
+    getOwnChunkOverride(chunkOverrides, fileName) ??
+        getOwnChunkOverride(chunkOverrides, chunkName);
 
 const autoSourceUrl = (base: string, chunkName: string): string =>
     `${base.replace(/\/$/, "")}/${chunkName}.js`;

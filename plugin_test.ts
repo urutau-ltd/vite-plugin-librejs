@@ -940,6 +940,20 @@ Deno.test("getLicense ignores inherited object properties", () => {
     }
 });
 
+Deno.test("undefined fileName override falls back to chunkName override", () => {
+    const chunks = {
+        "assets/app.js": undefined,
+        app: { license: "Apache-2.0" },
+    } as unknown as Record<string, { license: string }>;
+    const plugin = librejsPlugin({ license: "MIT", chunks });
+
+    const result = runGenerateBundle(plugin, {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    });
+
+    assertStringIncludes(result["assets/app.js"] ?? "", " Apache-2.0");
+});
+
 Deno.test("chunk override lookup ignores inherited properties", () => {
     const inheritedChunks = Object.create({
         app: { license: "EUPL-1.2" },
