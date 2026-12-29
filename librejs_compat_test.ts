@@ -175,6 +175,14 @@ const librejsRecognizesWeblabel = (
         );
 };
 
+const decodeHtml = (value: string): string =>
+    value
+        .replaceAll("&quot;", '"')
+        .replaceAll("&#39;", "'")
+        .replaceAll("&lt;", "<")
+        .replaceAll("&gt;", ">")
+        .replaceAll("&amp;", "&");
+
 // Exact opening and closing comment regexes from GNU LibreJS common/checks.js.
 const LIBREJS_OPENING_LICENSE_RE = /^\s*\/\/\s*@license\s+(\S+)\s+(\S+).*$/mi;
 const LIBREJS_CLOSING_LICENSE_RE = /^\s*\/\/\s*@license-end\s*/mi;
@@ -241,8 +249,39 @@ Deno.test("every built-in license weblabel is accepted by GNU LibreJS", () => {
     }
 });
 
+Deno.test("canonical URLs alone make built-in weblabels acceptable", () => {
+    for (const [spdxId, info] of Object.entries(LICENSES)) {
+        assert(
+            librejsRecognizesWeblabel(
+                "Localised human-readable label",
+                info.url,
+            ) !== undefined,
+            `${spdxId}: canonical URL is not recognised independently of label`,
+        );
+    }
+});
+
+Deno.test("LibreJS weblabel oracle mirrors identifier alias fallback", () => {
+    const gplOnly = librejsRecognizesWeblabel(
+        "GPL-2.0-ONLY",
+        "https://not-canonical.invalid/",
+    );
+    assertEquals(gplOnly?.identifier, "GPL-2.0");
+    const agplOrLater = librejsRecognizesWeblabel(
+        "agpl-3.0-or-later",
+        "https://not-canonical.invalid/",
+    );
+    assertEquals(agplOrLater?.identifier, "AGPL-3.0");
+    const expatLabel = librejsRecognizesWeblabel(
+        "Expat License (sometimes called MIT Licensed)",
+        "https://not-canonical.invalid/",
+    );
+    assertEquals(expatLabel?.identifier, "Expat");
+});
+
 Deno.test("plugin inline output parses as a LibreJS license block", () => {
     for (const spdxId of Object.keys(LICENSES)) {
+        const originalCode = "fetch('/non-trivial.js');";
         const plugin = librejsPlugin({ license: spdxId });
         const bundle: Record<
             string,
@@ -251,7 +290,7 @@ Deno.test("plugin inline output parses as a LibreJS license block", () => {
             "assets/app.js": {
                 type: "chunk",
                 name: "app",
-                code: "fetch('/non-trivial.js');",
+                code: originalCode,
             },
         };
         runGenerateBundle(plugin, bundle);
@@ -267,6 +306,19 @@ Deno.test("plugin inline output parses as a LibreJS license block", () => {
         const afterOpening = code.slice(opening.index + opening[0].length);
         const closing = LIBREJS_CLOSING_LICENSE_RE.exec(afterOpening);
         assert(closing !== null, `${spdxId}: no closing @license-end line`);
+        const blockBody = afterOpening.slice(0, closing.index);
+        assert(
+            blockBody.includes(originalCode),
+            `${spdxId}: @license-end appears before the chunk body`,
+        );
+        const trailing = afterOpening.slice(
+            closing.index + closing[0].length,
+        ).trim();
+        assertEquals(
+            trailing,
+            "",
+            `${spdxId}: trailing unlicensed content after @license-end`,
+        );
     }
 });
 
@@ -290,13 +342,15 @@ Deno.test("plugin weblabel row is recognised by GNU LibreJS", () => {
             /<td><a href="([^"]*)">[^<]*<\/a><\/td>\s*<td><a href="([^"]*)">([^<]*)<\/a><\/td>/
                 .exec(labels);
         assert(row !== null, `${spdxId}: no license row emitted`);
-        const licenseUrl = row[2];
-        const licenseLabel = row[3];
+        const licenseUrl = decodeHtml(row[2]);
+        const licenseLabel = decodeHtml(row[3]);
         assert(
             librejsRecognizesWeblabel(licenseLabel, licenseUrl) !== undefined,
             `${spdxId}: generated weblabels row is rejected by GNU LibreJS`,
         );
-        const scriptPath = /<td><a href="([^"]*)">/.exec(labels)?.[1];
+        const scriptPath = decodeHtml(
+            /<td><a href="([^"]*)">/.exec(labels)?.[1] ?? "",
+        );
         const resolvedPath = new URL(
             scriptPath ?? "",
             "https://example.com/about/javascript.html",
