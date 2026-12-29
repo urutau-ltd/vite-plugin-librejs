@@ -835,6 +835,32 @@ Deno.test("getLicense resolves built-in licenses and undefined otherwise", () =>
     assertEquals(getLicense("EUPL-1.2"), undefined);
 });
 
+Deno.test("getLicense ignores inherited object properties", () => {
+    for (
+        const key of ["__proto__", "constructor", "toString", "hasOwnProperty"]
+    ) {
+        assertEquals(getLicense(key), undefined, key);
+    }
+});
+
+Deno.test("chunk override lookup ignores inherited properties", () => {
+    const inheritedChunks = Object.create({
+        app: { license: "EUPL-1.2" },
+    }) as Record<string, { license: string }>;
+    const plugin = librejsPlugin({
+        license: "MIT",
+        chunks: inheritedChunks,
+    });
+
+    const result = runGenerateBundle(plugin, {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    });
+
+    const code = result["assets/app.js"] ?? "";
+    assertStringIncludes(code, "&dn=expat.txt MIT");
+    assert(!code.includes("EUPL-1.2"));
+});
+
 Deno.test("generateWeblabelsHtml produces a complete standalone document", () => {
     const html = generateWeblabelsHtml([
         {

@@ -174,8 +174,15 @@ const getChunkOverride = (
     chunkOverrides: Readonly<Record<string, ChunkLicense>>,
     fileName: string,
     chunkName: string,
-): ChunkLicense | undefined =>
-    chunkOverrides[fileName] ?? chunkOverrides[chunkName];
+): ChunkLicense | undefined => {
+    if (Object.hasOwn(chunkOverrides, fileName)) {
+        return chunkOverrides[fileName];
+    }
+    if (Object.hasOwn(chunkOverrides, chunkName)) {
+        return chunkOverrides[chunkName];
+    }
+    return undefined;
+};
 
 const autoSourceUrl = (base: string, chunkName: string): string =>
     `${base.replace(/\/$/, "")}/${chunkName}.js`;

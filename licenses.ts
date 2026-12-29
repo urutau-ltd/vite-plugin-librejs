@@ -186,4 +186,4 @@ export const LICENSES: LicenseMap = Object.freeze(
  * then supply a custom `magnet` URI.
  */
 export const getLicense = (spdxId: string): LicenseInfo | undefined =>
-    LICENSES[spdxId];
+    Object.hasOwn(LICENSES, spdxId) ? LICENSES[spdxId] : undefined;
