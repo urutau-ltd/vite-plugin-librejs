@@ -21,7 +21,12 @@ type TransformIndexHtmlHook = (
     this: unknown,
     html: string,
     context: { path: string },
-) => Array<{ attrs?: Record<string, string> }>;
+) => Array<{
+    tag?: string;
+    attrs?: Record<string, string>;
+    children?: string;
+    injectTo?: string;
+}>;
 
 const asHook = <T>(hook: T | { handler: T } | undefined): T => {
     if (typeof hook === "function") {
@@ -241,6 +246,36 @@ Deno.test("transformIndexHtml injects a relative link to the weblabels page", ()
     assertEquals(tags[0]?.attrs?.rel, "jslicense");
 });
 
+Deno.test("transformIndexHtml returns a complete body link descriptor", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        weblabelsPath: "about/javascript.html",
+        licensePageTitle: "LibreJS metadata",
+    });
+    const transformIndexHtml = asHook(
+        plugin.transformIndexHtml,
+    ) as unknown as TransformIndexHtmlHook;
+
+    const tags = transformIndexHtml.call(
+        {},
+        "<html></html>",
+        { path: "index.html", filename: "/virtual/dist/index.html" },
+    );
+
+    assertEquals(tags, [
+        {
+            tag: "a",
+            attrs: {
+                href: "about/javascript.html",
+                rel: "jslicense",
+                style: "font-size:0.8em;opacity:0.7",
+            },
+            children: "LibreJS metadata",
+            injectTo: "body",
+        },
+    ]);
+});
+
 Deno.test("chunk overrides keyed by final fileName win over chunk.name", () => {
     const plugin = librejsPlugin({
         license: "MIT",
@@ -341,9 +376,15 @@ Deno.test("injectLicenseLink: false skips link injection", () => {
     assertEquals(tags.length, 0);
 });
 
-Deno.test("weblabels: false emits no labels page", () => {
+Deno.test("weblabels: false emits no labels page but still injects comments", () => {
     const plugin = librejsPlugin({ license: "MIT", weblabels: false });
     let emitted = false;
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    };
     const generateBundle = asHook(
         plugin.generateBundle,
     ) as unknown as GenerateBundleHook;
@@ -356,11 +397,83 @@ Deno.test("weblabels: false emits no labels page", () => {
             },
         },
         {},
-        { "assets/app.js": { type: "chunk", name: "app", code: "x();" } },
+        bundle,
         true,
     );
 
     assertEquals(emitted, false);
+    assertStringIncludes(bundle["assets/app.js"].code ?? "", "// @license ");
+    assertStringIncludes(bundle["assets/app.js"].code ?? "", "// @license-end");
+});
+
+Deno.test("inlineComments: false still emits weblabels", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        inlineComments: false,
+        sourceBase: "https://example.com/src/",
+    });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    assertEquals(bundle["assets/app.js"].code, "x();");
+    assertEquals(emitted.length, 1);
+    assertStringIncludes(
+        emitted[0]?.source ?? "",
+        'href="../assets/app.js"',
+    );
+});
+
+Deno.test("disabling inline comments and weblabels leaves chunks untouched", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        inlineComments: false,
+        weblabels: false,
+    });
+    let emitted = false;
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string }
+    > = {
+        "assets/app.js": { type: "chunk", name: "app", code: "x();" },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(): string {
+                emitted = true;
+                return "";
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    assertEquals(emitted, false);
+    assertEquals(bundle["assets/app.js"].code, "x();");
 });
 
 Deno.test("licensePageTitle appears in the generated labels page", () => {
