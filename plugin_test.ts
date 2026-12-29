@@ -600,6 +600,54 @@ Deno.test("unknown global license without magnet throws at plugin creation", () 
     );
 });
 
+Deno.test("invalid global magnet throws at plugin creation", () => {
+    assertThrows(
+        () => librejsPlugin({ license: "EUPL-1.2", magnet: "not-a-magnet" }),
+        Error,
+        "Invalid magnet URI",
+    );
+    assertThrows(
+        () => librejsPlugin({ license: "MIT", magnet: "" }),
+        Error,
+        "Invalid magnet URI",
+    );
+    assertThrows(
+        () => librejsPlugin({ license: "MIT", magnet: "magnet:?xt=bad value" }),
+        Error,
+        "Invalid magnet URI",
+    );
+});
+
+Deno.test("invalid per-chunk magnet throws during bundle generation", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        chunks: {
+            app: { license: "EUPL-1.2", magnet: "magnet:?xt=bad value" },
+        },
+    });
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    assertThrows(
+        () =>
+            generateBundle.call(
+                { emitFile: () => "" },
+                {},
+                {
+                    "assets/app.js": {
+                        type: "chunk",
+                        name: "app",
+                        code: "x();",
+                    },
+                },
+                true,
+            ),
+        Error,
+        "Invalid magnet URI",
+    );
+});
+
 Deno.test("per-chunk source override beats sourceBase", () => {
     const plugin = librejsPlugin({
         license: "MIT",

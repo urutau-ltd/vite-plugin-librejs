@@ -211,6 +211,18 @@ const escapeHtml = (value: string): string =>
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
 
+const MAGNET_URI_PATTERN = /^magnet:\?\S+$/;
+
+const validateMagnet = (magnet: string, context: string): string => {
+    if (!MAGNET_URI_PATTERN.test(magnet)) {
+        throw new Error(
+            `[vite-plugin-librejs] Invalid magnet URI for ${context}: "${magnet}".\n` +
+                `Expected a non-empty magnet:? URI without whitespace.`,
+        );
+    }
+    return magnet;
+};
+
 // ── Plugin factory ────────────────────────────────────────────────────────────
 
 /**
@@ -248,7 +260,10 @@ export const librejsPlugin = (options: LibreJSOptions): Plugin => {
     }
 
     // Re-bind as a non-optional string so closures below retain the narrowing.
-    const defaultMagnet: string = rawDefaultMagnet;
+    const defaultMagnet: string = validateMagnet(
+        rawDefaultMagnet,
+        `license "${globalLicense}"`,
+    );
 
     // ── Pure chunk resolver ───────────────────────────────────────────────────
     const resolveChunk = (
@@ -258,16 +273,17 @@ export const librejsPlugin = (options: LibreJSOptions): Plugin => {
         const override = getChunkOverride(chunkOverrides, fileName, chunkName);
         const spdxId: string = override?.license ?? globalLicense;
         const info: LicenseInfo | undefined = getLicense(spdxId);
-        const magnet = override?.magnet ?? info?.magnet ??
+        const rawMagnet = override?.magnet ?? info?.magnet ??
             (spdxId === globalLicense ? defaultMagnet : undefined);
 
-        if (magnet === undefined) {
+        if (rawMagnet === undefined) {
             throw new Error(
                 `[vite-plugin-librejs] Chunk "${fileName}" declares unsupported license "${spdxId}".\n` +
                     `Supply "chunks.${fileName}.magnet" (or "chunks.${chunkName}.magnet") to define the LibreJS magnet URI.\n` +
                     `Reference: https://www.gnu.org/software/librejs/manual/html_node/Free-Licenses-Detection.html`,
             );
         }
+        const magnet = validateMagnet(rawMagnet, `chunk "${fileName}"`);
 
         const label: string = info?.label ?? spdxId;
         const licenseUrl: string = info?.url ?? magnet;
