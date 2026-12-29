@@ -1007,6 +1007,138 @@ Deno.test("generateBundle skips weblabels when the bundle has no JS chunks", () 
     assertEquals(emitted, false);
 });
 
+Deno.test("real vite build handles nested pages, overrides and custom labels path", async () => {
+    const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
+    // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
+    // only grants /proc access with --allow-all, so answer that single probe
+    // with "not WSL" instead of widening the test permissions.
+    const wslProbe = "/proc/sys/fs/binfmt_misc/WSLInterop";
+    const existsSync = fs.existsSync;
+    fs.existsSync =
+        ((path: Parameters<typeof existsSync>[0]) =>
+            path === wslProbe ? false : existsSync(path)) as typeof existsSync;
+    try {
+        await Deno.writeTextFile(
+            `${root}/index.html`,
+            `<!doctype html><html><head></head><body><script type="module" src="/src/main.js"></script></body></html>`,
+        );
+        await Deno.mkdir(`${root}/nested`);
+        await Deno.writeTextFile(
+            `${root}/nested/page.html`,
+            `<!doctype html><html><head></head><body><script type="module" src="/src/page.js"></script></body></html>`,
+        );
+        await Deno.mkdir(`${root}/src`);
+        await Deno.writeTextFile(
+            `${root}/src/main.js`,
+            `import("./heavy.js").then(({ answer }) => console.log(answer));\n`,
+        );
+        await Deno.writeTextFile(
+            `${root}/src/heavy.js`,
+            `export const answer = 42;\n`,
+        );
+        await Deno.writeTextFile(
+            `${root}/src/page.js`,
+            `console.log("nested page");\n`,
+        );
+
+        const { build } = await import("vite");
+        await build({
+            root,
+            configFile: false,
+            logLevel: "silent",
+            build: {
+                rollupOptions: {
+                    input: {
+                        index: `${root}/index.html`,
+                        "nested/page": `${root}/nested/page.html`,
+                    },
+                },
+            },
+            plugins: [
+                librejsPlugin({
+                    license: "AGPL-3.0-or-later",
+                    sourceBase: "https://example.com/src/",
+                    weblabelsPath: "legal/info/javascript.html",
+                    licensePageTitle: "Licenses",
+                    chunks: {
+                        heavy: {
+                            license: "MIT",
+                            source: "https://example.com/lib/heavy.js",
+                        },
+                    },
+                }),
+            ],
+        });
+
+        const dist = `${root}/dist`;
+        const jsFiles = [...Deno.readDirSync(`${dist}/assets`)]
+            .map((entry) => entry.name)
+            .filter((name) => name.endsWith(".js"));
+        assertEquals(jsFiles.length, 3);
+
+        const heavyFile = jsFiles.find((name) => name.startsWith("heavy-"));
+        assert(heavyFile !== undefined, "expected a heavy chunk");
+        const heavyCode = await Deno.readTextFile(
+            `${dist}/assets/${heavyFile}`,
+        );
+        assertStringIncludes(
+            heavyCode,
+            "// @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&dn=expat.txt MIT",
+        );
+        assertStringIncludes(
+            heavyCode,
+            "// @source https://example.com/lib/heavy.js",
+        );
+        assertStringIncludes(heavyCode, "// @license-end");
+
+        for (const name of jsFiles) {
+            const code = await Deno.readTextFile(`${dist}/assets/${name}`);
+            assertStringIncludes(code, "// @license ");
+            assertStringIncludes(code, "// @license-end");
+        }
+
+        const labels = await Deno.readTextFile(
+            `${dist}/legal/info/javascript.html`,
+        );
+        assertStringIncludes(labels, "<title>Licenses</title>");
+        assertStringIncludes(labels, "<h1>Licenses</h1>");
+        assertStringIncludes(
+            labels,
+            'href="http://www.jclark.com/xml/copying.txt"',
+        );
+        assertStringIncludes(labels, ">Expat (MIT) License</a>");
+        assertStringIncludes(
+            labels,
+            'href="http://www.gnu.org/licenses/agpl-3.0.html"',
+        );
+        for (const name of jsFiles) {
+            assertStringIncludes(
+                labels,
+                `href="../../assets/${name}"`,
+            );
+        }
+
+        const indexHtml = await Deno.readTextFile(`${dist}/index.html`);
+        assertStringIncludes(
+            indexHtml,
+            'href="legal/info/javascript.html"',
+        );
+        assertStringIncludes(indexHtml, ">Licenses</a>");
+
+        const nestedHtml = await Deno.readTextFile(
+            `${dist}/nested/page.html`,
+        );
+        assertStringIncludes(
+            nestedHtml,
+            'href="../legal/info/javascript.html"',
+        );
+        assertStringIncludes(nestedHtml, 'rel="jslicense"');
+    } finally {
+        fs.existsSync = existsSync;
+        await Deno.remove(root, { recursive: true });
+    }
+});
+
 Deno.test("real vite build emits LibreJS-compliant output", async () => {
     const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
     // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
