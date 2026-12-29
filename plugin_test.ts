@@ -606,15 +606,81 @@ Deno.test("per-chunk source override beats sourceBase", () => {
     );
 });
 
-Deno.test("generateBundle wraps .cjs chunks too", () => {
+Deno.test("generateBundle wraps .js, .mjs and .cjs chunks", () => {
     const plugin = librejsPlugin({ license: "MIT" });
 
     const result = runGenerateBundle(plugin, {
-        "assets/app.cjs": { type: "chunk", name: "app", code: "x();" },
+        "assets/app.js": { type: "chunk", name: "app", code: "a();" },
+        "assets/app.mjs": { type: "chunk", name: "app-mjs", code: "b();" },
+        "assets/app.cjs": { type: "chunk", name: "app-cjs", code: "c();" },
     });
 
-    assertStringIncludes(result["assets/app.cjs"] ?? "", "// @license ");
-    assertStringIncludes(result["assets/app.cjs"] ?? "", "// @license-end");
+    for (const fileName of Object.keys(result)) {
+        assertStringIncludes(
+            result[fileName] ?? "",
+            `// @license `,
+            fileName,
+        );
+        assertStringIncludes(
+            result[fileName] ?? "",
+            "// @license-end",
+            fileName,
+        );
+    }
+});
+
+Deno.test("generateBundle skips non-chunk assets even when named .js", () => {
+    const plugin = librejsPlugin({ license: "MIT" });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const bundle: Record<
+        string,
+        { type: string; name?: string; code?: string; fileName?: string }
+    > = {
+        "assets/fake.js": {
+            type: "asset",
+            fileName: "assets/fake.js",
+            code: "not a chunk",
+        },
+        "assets/app.jsx": {
+            type: "chunk",
+            name: "app-jsx",
+            code: "x();",
+        },
+        "assets/real.js": {
+            type: "chunk",
+            name: "real",
+            code: "y();",
+        },
+    };
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        bundle,
+        true,
+    );
+
+    assertEquals(bundle["assets/fake.js"].code, "not a chunk");
+    assertEquals(bundle["assets/app.jsx"].code, "x();");
+    assertStringIncludes(bundle["assets/real.js"].code ?? "", "// @license ");
+    const labels = emitted[0]?.source ?? "";
+    assertStringIncludes(labels, "real.js");
+    assert(
+        !labels.includes("fake.js"),
+        "non-chunk .js asset should not appear in weblabels",
+    );
+    assert(
+        !labels.includes("app.jsx"),
+        ".jsx chunk should not appear in weblabels",
+    );
 });
 
 Deno.test("injectLicenseLink: false skips link injection", () => {
