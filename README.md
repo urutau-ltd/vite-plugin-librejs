@@ -116,7 +116,7 @@ containing the `jslicense-labels1` table:
     <tr>
         <td><a href="../assets/main-A1b2.js">main-A1b2.js</a></td>
         <td>
-            <a href="https://www.gnu.org/licenses/agpl-3.0.html">
+            <a href="http://www.gnu.org/licenses/agpl-3.0.html">
                 GNU Affero General Public License version 3 or later
             </a>
         </td>
@@ -245,8 +245,11 @@ librejsPlugin({
 });
 ```
 
-LibreJS identifies licenses by the SHA-1 info-hash embedded in the magnet URI,
-not by the human-readable SPDX string.
+LibreJS identifies inline licenses by the SHA-1 info-hash embedded in the magnet
+URI, not by the human-readable SPDX string, and it validates the magnet by exact
+equality against its own `common/license_definitions.json`. For Web Labels rows,
+LibreJS matches the license link text or canonical URL; the built-in table uses
+LibreJS's canonical URLs.
 
 ### `sourceBase`
 
@@ -466,12 +469,14 @@ Deprecated bare identifiers are also accepted for compatibility with older
 - `LGPL-2.1`
 - `LGPL-3.0`
 
-Canonical magnet links are sourced from:
-https://www.gnu.org/software/librejs/manual/html_node/Free-Licenses-Detection.html
+Canonical magnet links and license URLs match GNU LibreJS's
+`common/license_definitions.json`.
 
-If you need a license that is not listed here, supply a custom `magnet`. The
-plugin does not try to be a universal SPDX resolver because that would be
-pretentious and wrong.
+If you need a license that is not listed here, supply a custom `magnet`. Note
+that GNU LibreJS only accepts inline tags whose magnet exactly matches an entry
+in its own license definitions, so a license missing from LibreJS will need to
+be added there before LibreJS accepts it. The plugin does not try to be a
+universal SPDX resolver because that would be pretentious and wrong.
 
 ## Vite Compatibility
 
@@ -646,20 +651,22 @@ link, and the excuse chunk carries its own MIT license.
 
 ## Testing and Release Notes
 
-This repository now has tests for:
+This repository has tests for:
 
-- inline comment injection
-- chunk-name and final-fileName overrides
+- GNU LibreJS compatibility of every built-in license's magnet and weblabels
+  data, mirroring LibreJS's own inline-tag and Web Labels lookup rules
+- inline comment injection for `.js`, `.mjs`, and `.cjs` chunks
+- chunk-name and final-fileName overrides, including custom magnets and sources
 - unsupported license failures, both global and per-chunk
-- relative web labels links
-- relative HTML link injection
+- relative web labels links and relative HTML link injection across nested paths
 - option toggles (`inlineComments`, `weblabels`, `injectLicenseLink`)
-- custom magnets and per-chunk sources
-- the standalone `generateWeblabelsHtml` API
-- a real end-to-end `vite build` that verifies the emitted chunks, the labels
-  page, and the injected link in actual build output
+- HTML escaping and empty source cells in the standalone `generateWeblabelsHtml`
+  API
+- prototype-safe license and chunk override lookups
+- real end-to-end `vite build` scenarios covering multiple chunks, nested pages,
+  custom labels paths, chunk overrides, and the injected license link
 
-The package metadata is set for `1.0.5`, and the repo includes Deno tasks for:
+The repo includes Deno tasks for:
 
 - `deno task check`
 - `deno task fmt`
