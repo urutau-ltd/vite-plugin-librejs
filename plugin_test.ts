@@ -415,6 +415,134 @@ Deno.test("generateWeblabelsHtml produces a complete standalone document", () =>
     assertStringIncludes(html, "<h1>JavaScript License Information</h1>");
 });
 
+Deno.test("generateWeblabelsHtml escapes HTML metacharacters in every field", () => {
+    const html = generateWeblabelsHtml(
+        [
+            {
+                scriptPath: "/assets/a&b.js",
+                scriptName: "a<b>\"c'&.js",
+                licenseLabel: "L&<c>",
+                licenseUrl: 'https://example.com/?a=1&b="2"',
+                sourcePath: "https://example.com/src?a=1&b=<x>",
+            },
+        ],
+        'Title <&> "x"',
+    );
+
+    assertStringIncludes(
+        html,
+        "<title>Title &lt;&amp;&gt; &quot;x&quot;</title>",
+    );
+    assertStringIncludes(html, "<h1>Title &lt;&amp;&gt; &quot;x&quot;</h1>");
+    assertStringIncludes(html, 'href="/assets/a&amp;b.js"');
+    assertStringIncludes(html, ">a&lt;b&gt;&quot;c&#39;&amp;.js</a>");
+    assertStringIncludes(
+        html,
+        'href="https://example.com/?a=1&amp;b=&quot;2&quot;"',
+    );
+    assertStringIncludes(html, ">L&amp;&lt;c&gt;</a>");
+    assertStringIncludes(
+        html,
+        'href="https://example.com/src?a=1&amp;b=&lt;x&gt;"',
+    );
+    assertStringIncludes(html, ">src?a=1&amp;b=&lt;x&gt;</a>");
+});
+
+Deno.test("generateWeblabelsHtml leaves the source cell empty when omitted", () => {
+    const html = generateWeblabelsHtml([
+        {
+            scriptPath: "../assets/app.js",
+            scriptName: "app.js",
+            licenseLabel: "Expat (MIT) License",
+            licenseUrl: "http://www.jclark.com/xml/copying.txt",
+        },
+    ]);
+
+    assertStringIncludes(html, "<title>JavaScript License Information</title>");
+    assertStringIncludes(html, "<td></td>");
+    assertEquals(html.match(/<tr>/g)?.length, 2);
+    assertEquals(html.match(/<td>/g)?.length, 3);
+});
+
+Deno.test("generateBundle emits weblabels with source links from sourceBase and overrides", () => {
+    const plugin = librejsPlugin({
+        license: "AGPL-3.0-or-later",
+        sourceBase: "https://example.com/src",
+        chunks: {
+            "assets/vendor-123.js": {
+                source: "https://example.com/vendor/vendor.tar.gz",
+            },
+        },
+    });
+    const emitted: Array<{ fileName: string; source: string }> = [];
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(file: { fileName: string; source: string }): string {
+                emitted.push(file);
+                return file.fileName;
+            },
+        },
+        {},
+        {
+            "assets/vendor-123.js": {
+                type: "chunk",
+                name: "vendor",
+                code: "x();",
+            },
+            "assets/app.js": {
+                type: "chunk",
+                name: "app",
+                code: "y();",
+            },
+        },
+        true,
+    );
+
+    const html = emitted[0]?.source ?? "";
+    assertStringIncludes(
+        html,
+        'href="https://example.com/vendor/vendor.tar.gz"',
+    );
+    assertStringIncludes(html, ">vendor.tar.gz</a>");
+    assertStringIncludes(
+        html,
+        'href="https://example.com/src/app.js"',
+    );
+    assertStringIncludes(html, ">app.js</a>");
+});
+
+Deno.test("generateBundle skips weblabels when the bundle has no JS chunks", () => {
+    const plugin = librejsPlugin({ license: "MIT" });
+    let emitted = false;
+    const generateBundle = asHook(
+        plugin.generateBundle,
+    ) as unknown as GenerateBundleHook;
+
+    generateBundle.call(
+        {
+            emitFile(): string {
+                emitted = true;
+                return "";
+            },
+        },
+        {},
+        {
+            "assets/style.css": {
+                type: "asset",
+                fileName: "assets/style.css",
+                source: "",
+            },
+        },
+        true,
+    );
+
+    assertEquals(emitted, false);
+});
+
 Deno.test("real vite build emits LibreJS-compliant output", async () => {
     const root = await Deno.makeTempDir({ prefix: "librejs-vite-e2e-" });
     // is-wsl, pulled in by vite >= 8.4, probes /proc when imported. Deno
