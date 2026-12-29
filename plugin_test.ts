@@ -627,6 +627,82 @@ Deno.test("per-chunk source override beats sourceBase", () => {
     );
 });
 
+Deno.test("generateBundle shifts source map mappings for prepended lines", () => {
+    const run = (
+        plugin: ReturnType<typeof librejsPlugin>,
+        mappings: string,
+    ): { chunkMappings: string; mapAssetSource: string } => {
+        const map = {
+            mappings,
+            toString(): string {
+                return JSON.stringify({ mappings: this.mappings });
+            },
+        };
+        const bundle: Record<
+            string,
+            | {
+                type: string;
+                name: string;
+                code: string;
+                map: typeof map;
+            }
+            | { type: string; source: string }
+        > = {
+            "assets/app.js": {
+                type: "chunk",
+                name: "app",
+                code: "x();",
+                map,
+            },
+            "assets/app.js.map": {
+                type: "asset",
+                source: JSON.stringify({ mappings }),
+            },
+        };
+        const generateBundle = asHook(
+            plugin.generateBundle,
+        ) as unknown as GenerateBundleHook;
+        generateBundle.call({ emitFile: () => "" }, {}, bundle, true);
+        const chunk = bundle["assets/app.js"] as { map: typeof map };
+        const mapAsset = bundle["assets/app.js.map"] as { source: string };
+        return {
+            chunkMappings: chunk.map.mappings,
+            mapAssetSource: mapAsset.source,
+        };
+    };
+
+    assertEquals(
+        run(
+            librejsPlugin({
+                license: "MIT",
+                sourceBase: "https://example.com/src/",
+            }),
+            "AAAA",
+        ),
+        {
+            chunkMappings: ";;AAAA",
+            mapAssetSource: '{"mappings":";;AAAA"}',
+        },
+    );
+    assertEquals(
+        run(librejsPlugin({ license: "MIT" }), "AAAA"),
+        {
+            chunkMappings: ";AAAA",
+            mapAssetSource: '{"mappings":";AAAA"}',
+        },
+    );
+    assertEquals(
+        run(
+            librejsPlugin({ license: "MIT", inlineComments: false }),
+            "AAAA",
+        ),
+        {
+            chunkMappings: "AAAA",
+            mapAssetSource: '{"mappings":"AAAA"}',
+        },
+    );
+});
+
 Deno.test("generateBundle wraps .js, .mjs and .cjs chunks", () => {
     const plugin = librejsPlugin({ license: "MIT" });
 
@@ -1187,6 +1263,7 @@ Deno.test("real vite build emits LibreJS-compliant output", async () => {
             root,
             configFile: false,
             logLevel: "silent",
+            build: { sourcemap: true },
             plugins: [
                 librejsPlugin({
                     license: "AGPL-3.0-or-later",
@@ -1211,6 +1288,14 @@ Deno.test("real vite build emits LibreJS-compliant output", async () => {
             "// @source https://example.com/src/index.js",
         );
         assertStringIncludes(code, "// @license-end");
+
+        const sourceMap = JSON.parse(
+            await Deno.readTextFile(`${dist}/assets/${jsFile}.map`),
+        );
+        assert(
+            sourceMap.mappings.startsWith(";;"),
+            "source map must shift by the two prepended comment lines",
+        );
 
         const labels = await Deno.readTextFile(
             `${dist}/about/javascript.html`,

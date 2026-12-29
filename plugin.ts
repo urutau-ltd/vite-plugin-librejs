@@ -187,6 +187,22 @@ const getChunkOverride = (
 const autoSourceUrl = (base: string, chunkName: string): string =>
     `${base.replace(/\/$/, "")}/${chunkName}.js`;
 
+const prependSourceMapLines = (
+    bundle: Rollup.OutputBundle,
+    fileName: string,
+    chunk: Rollup.OutputChunk,
+    lineCount: number,
+): void => {
+    if (chunk.map === null || chunk.map === undefined || lineCount === 0) {
+        return;
+    }
+    chunk.map.mappings = `${";".repeat(lineCount)}${chunk.map.mappings}`;
+    const mapAsset = bundle[`${fileName}.map`];
+    if (mapAsset?.type === "asset") {
+        mapAsset.source = chunk.map.toString();
+    }
+};
+
 const escapeHtml = (value: string): string =>
     value
         .replaceAll("&", "&amp;")
@@ -289,9 +305,15 @@ export const librejsPlugin = (options: LibreJSOptions): Plugin => {
                     const sourceComment: string = source !== undefined
                         ? `// @source ${source}\n`
                         : "";
-                    asset.code =
-                        `// @license ${magnet} ${spdxId}\n${sourceComment}` +
-                        asset.code + `\n// @license-end\n`;
+                    const header =
+                        `// @license ${magnet} ${spdxId}\n${sourceComment}`;
+                    prependSourceMapLines(
+                        bundle,
+                        fileName,
+                        asset,
+                        header.split("\n").length - 1,
+                    );
+                    asset.code = header + asset.code + `\n// @license-end\n`;
                 }
             }
 
