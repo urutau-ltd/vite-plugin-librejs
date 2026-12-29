@@ -445,6 +445,27 @@ Deno.test("transformIndexHtml returns a complete body link descriptor", () => {
     ]);
 });
 
+Deno.test("transformIndexHtml escapes licensePageTitle in link text", () => {
+    const plugin = librejsPlugin({
+        license: "MIT",
+        licensePageTitle: "Licenses <b>& \"quoted\" 'single'",
+    });
+    const transformIndexHtml = asHook(
+        plugin.transformIndexHtml,
+    ) as unknown as TransformIndexHtmlHook;
+
+    const tags = transformIndexHtml.call(
+        {},
+        "<html></html>",
+        { path: "index.html", filename: "/virtual/dist/index.html" },
+    );
+
+    assertEquals(
+        tags[0]?.children,
+        "Licenses &lt;b&gt;&amp; &quot;quoted&quot; &#39;single&#39;",
+    );
+});
+
 Deno.test("transformIndexHtml resolves links across nested output paths", () => {
     const cases: ReadonlyArray<
         readonly [pagePath: string, weblabelsPath: string, expected: string]
@@ -1059,7 +1080,7 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
                     license: "AGPL-3.0-or-later",
                     sourceBase: "https://example.com/src/",
                     weblabelsPath: "legal/info/javascript.html",
-                    licensePageTitle: "Licenses",
+                    licensePageTitle: "Licenses <&>",
                     chunks: {
                         heavy: {
                             license: "MIT",
@@ -1100,8 +1121,8 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
         const labels = await Deno.readTextFile(
             `${dist}/legal/info/javascript.html`,
         );
-        assertStringIncludes(labels, "<title>Licenses</title>");
-        assertStringIncludes(labels, "<h1>Licenses</h1>");
+        assertStringIncludes(labels, "<title>Licenses &lt;&amp;&gt;</title>");
+        assertStringIncludes(labels, "<h1>Licenses &lt;&amp;&gt;</h1>");
         assertStringIncludes(
             labels,
             'href="http://www.jclark.com/xml/copying.txt"',
@@ -1123,7 +1144,7 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
             indexHtml,
             'href="legal/info/javascript.html"',
         );
-        assertStringIncludes(indexHtml, ">Licenses</a>");
+        assertStringIncludes(indexHtml, ">Licenses &lt;&amp;&gt;</a>");
 
         const nestedHtml = await Deno.readTextFile(
             `${dist}/nested/page.html`,
@@ -1133,6 +1154,7 @@ Deno.test("real vite build handles nested pages, overrides and custom labels pat
             'href="../legal/info/javascript.html"',
         );
         assertStringIncludes(nestedHtml, 'rel="jslicense"');
+        assertStringIncludes(nestedHtml, ">Licenses &lt;&amp;&gt;</a>");
     } finally {
         fs.existsSync = existsSync;
         await Deno.remove(root, { recursive: true });

@@ -187,6 +187,14 @@ const getChunkOverride = (
 const autoSourceUrl = (base: string, chunkName: string): string =>
     `${base.replace(/\/$/, "")}/${chunkName}.js`;
 
+const escapeHtml = (value: string): string =>
+    value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+
 // ── Plugin factory ────────────────────────────────────────────────────────────
 
 /**
@@ -346,7 +354,7 @@ export const librejsPlugin = (options: LibreJSOptions): Plugin => {
                         rel: "jslicense",
                         style: "font-size:0.8em;opacity:0.7",
                     },
-                    children: licensePageTitle,
+                    children: escapeHtml(licensePageTitle),
                     injectTo: "body" as const,
                 },
             ];
